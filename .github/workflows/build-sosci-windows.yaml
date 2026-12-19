@@ -42,8 +42,12 @@ jobs:
           chmod +x "$HOME/bin/unzip"
           export PATH="$HOME/bin:$PATH"
 
-          # Pin JUCE 8: the repo code doesn't compile against JUCE 9
-          sed -i 's|^JUCE_TAG=.*|JUCE_TAG="8.0.12"|' ci/setup-env.sh
+          # Pin JUCE 9.0.7 (repo targets JUCE 9)
+          sed -i 's|^JUCE_TAG=.*|JUCE_TAG="9.0.7"|' ci/setup-env.sh
+
+          # JUCE 9.0.5+ made withButton() require a result code; patch the one call
+          sed -i 's|\.withButton (TRANS ("OK"))|.withButton (TRANS ("OK"), 0)|' \
+            modules/osci_audio_devices/components/osci_CustomAudioDeviceSelectorComponent.cpp
 
           source ./ci/setup-env.sh
           source ./ci/build.sh sosci premium
