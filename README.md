@@ -1,6 +1,6 @@
-# Free Windows Builds for osci-render and sosci / v2.9.9.3
+# Free Windows Builds for osci-render, sosci and osci-motion / v2.9.9.3
 
-**Unofficial Windows builds of [osci-render](https://github.com/jameshball/osci-render) and sosci, compiled from the project's public source code.**
+**Unofficial Windows builds of [osci-render](https://github.com/jameshball/osci-render), sosci and osci-motion, compiled from the project's public source code.**
 
 ## Why is this free?
 
@@ -22,6 +22,13 @@ Go to the **[Releases](https://github.com/Satoo-8b-fp16/osci-render-FREE/release
 |---|---|
 | `osci-render-windows-x64-premium.zip` | osci-render with all premium features turned on |
 | `sosci-windows.zip` | sosci, the visualizer-only app |
+| `osci-motion-windows.zip` | osci-motion, a standalone app for making motion graphics and music videos for an oscilloscope |
+
+## What is osci-motion?
+
+**osci-motion** is a standalone app (not a plugin) for creating motion graphics and music videos for your oscilloscope. It is used to animate 2D and 3D scenes. It is part of the same source code as osci-render and sosci, and is built here the same way: compiled from the public source with the premium setting on.
+
+You can find out more about it on the official page: [osci-render.com/motion](https://osci-render.com/motion/).
 
 ## How this differs from the official release
 
