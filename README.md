@@ -1,4 +1,4 @@
-# osci-render / sosci — Free Windows Build
+# sosci — Free Windows Build
 
 **An unofficial, freely available Windows build of [osci-render](https://github.com/jameshball/osci-render), including the `sosci.exe` standalone application.**
 
