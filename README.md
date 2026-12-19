@@ -18,17 +18,12 @@ buying the packaged download. You can read the build steps in
 
 Go to the **[Releases](https://github.com/Satoo-8b-fp16/osci-render-FREE/releases)** page and download one of the zip files from the latest release:
 
-| File | What it is |
-|---|---|
-| `osci-render-windows-x64-premium.zip` | osci-render with all premium features turned on |
-| `sosci-windows.zip` | sosci, the visualizer-only app |
-| `osci-motion-windows.zip` | osci-motion, a standalone app for making motion graphics and music videos for an oscilloscope |
-
-## What is osci-motion?
-
-**osci-motion** is a standalone app (not a plugin) for creating motion graphics and music videos for your oscilloscope. It is used to animate 2D and 3D scenes. It is part of the same source code as osci-render and sosci, and is built here the same way: compiled from the public source with the premium setting on.
-
-You can find out more about it on the official page: [osci-render.com/motion](https://osci-render.com/motion/).
+| File | What it is | Version |
+|---|---|---|
+| `osci-render-windows-x64-premium.zip` | osci-render with all premium features turned on | 2.9.7.4
+| `sosci-windows.zip` | sosci, the visualizer-only app | 1.4.7.4
+| `osci-motion-windows.zip` | osci-motion, a standalone app for making motion graphics and music videos for an oscilloscope | 0.1.2.12
+> Based on upstream release **v2.9.9.3**.
 
 ## How this differs from the official release
 
