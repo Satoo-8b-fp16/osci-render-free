@@ -1,0 +1,35 @@
+name: Build sosci (Windows)
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      OS: win
+    steps:
+      # Submodules use git@github.com: URLs; rewrite to HTTPS (all are public)
+      - name: Fix up git URLs
+        shell: bash
+        run: echo -e '[url "https://github.com/"]\n  insteadOf = "git@github.com:"' >> ~/.gitconfig
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: NuGet/setup-nuget@v1.0.5
+
+      - name: Build sosci
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          source ./ci/setup-env.sh
+          source ./ci/build.sh sosci premium
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sosci-windows
+          path: |
+            Builds/sosci/VisualStudio2022/x64/Release/Standalone Plugin/sosci.exe
+            Builds/sosci/VisualStudio2022/x64/Release/VST3/**
