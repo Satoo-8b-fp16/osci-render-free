@@ -1,0 +1,232 @@
+name: Build osci-render (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      osci_premium:
+        description: "OSCI_PREMIUM define: 1 = premium features (as in the .jucer), 0 = free"
+        type: choice
+        options: ["1", "0"]
+        default: "1"
+      juce_ref:
+        description: "JUCE branch or tag, only used if the repo has no JUCE of its own"
+        type: string
+        default: "9.0.4"
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "images/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JUCER: osci-render.jucer
+  OSCI_PREMIUM: ${{ inputs.osci_premium || '1' }}
+  # This code needs JUCE 9.x (Drawable is no longer a Component from 9.0.0) but predates 9.0.5,
+  # where MessageBoxOptions::withButton() gained a required result-code argument. So: 9.0.0 - 9.0.4.
+  # The "Find JUCE" step checks that it has every module the .jucer needs.
+  JUCE_REF: ${{ inputs.juce_ref || '9.0.4' }}
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v5
+
+      - name: Fetch required submodules
+        env:
+          # Optional. Only needed if a submodule lives in a private repo you can read:
+          # create a personal access token and save it as the SUBMODULE_TOKEN secret.
+          SUBMODULE_TOKEN: ${{ secrets.SUBMODULE_TOKEN }}
+        run: |
+          if (-not (Test-Path .gitmodules)) {
+            Write-Host "No .gitmodules, nothing to fetch."
+            exit 0
+          }
+
+          Write-Host "Submodules declared in .gitmodules:"
+          git config -f .gitmodules --get-regexp '^submodule\..*\.(path|url)$'
+
+          git config --global core.longpaths true
+
+          # Submodules declared with SSH URLs cannot authenticate on a runner, so rewrite them to HTTPS.
+          $base = "https://github.com/"
+          if ($env:SUBMODULE_TOKEN) {
+            $base = "https://x-access-token:$($env:SUBMODULE_TOKEN)@github.com/"
+          }
+          $key = "url.$base.insteadOf"
+          git config --global $key "git@github.com:"
+          git config --global --add $key "ssh://git@github.com/"
+          if ($env:SUBMODULE_TOKEN) {
+            git config --global --add $key "https://github.com/"
+          }
+
+          git submodule sync --recursive
+
+          $ok = $false
+          foreach ($attempt in 1..3) {
+            git submodule update --init --recursive --jobs 4
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+            Write-Warning "Submodule fetch failed (attempt $attempt of 3)"
+            Start-Sleep -Seconds (15 * $attempt)
+          }
+
+          git submodule status --recursive
+          if (-not $ok) {
+            Write-Host "::error::Could not fetch every submodule. The git output above names the one that failed: check that its repo exists and is public, or add a SUBMODULE_TOKEN secret."
+            exit 1
+          }
+          exit 0
+
+      - name: Find JUCE
+        id: juce
+        run: |
+          # Use JUCE from the repo if it ships one (submodule), otherwise clone it.
+          $juce = @('JUCE', 'modules/JUCE', 'deps/JUCE', 'external/JUCE', 'extern/JUCE') |
+            Where-Object { Test-Path "$_/modules/juce_core" } |
+            Select-Object -First 1
+
+          if ($juce) {
+            Write-Host "Using the JUCE that ships with the repo: $juce"
+          } else {
+            Write-Host "No JUCE in the repo, cloning $env:JUCE_REF"
+            git clone --depth 1 --branch $env:JUCE_REF https://github.com/juce-framework/JUCE.git JUCE
+            if ($LASTEXITCODE -ne 0) { throw "Could not clone JUCE ($env:JUCE_REF)" }
+            $juce = 'JUCE'
+          }
+
+          # Every juce_* module the project enables must exist in this JUCE
+          # (osci-render needs a recent JUCE: juce_animation, juce_audio_processors_headless).
+          $text = Get-Content -Raw $env:JUCER
+          $ids = [regex]::Matches($text, '<MODULE\s+id="(juce_[^"]+)"') |
+            ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+          $missing = $ids | Where-Object {
+            -not (Test-Path "modules/$_") -and -not (Test-Path "$juce/modules/$_")
+          }
+          if ($missing) {
+            throw "JUCE in '$juce' is missing: $($missing -join ', '). Run again with a different juce_ref (this code needs a 9.0.x tag below 9.0.5)."
+          }
+
+          $sha = (git -C $juce rev-parse HEAD).Trim()
+          Add-Content -Path $env:GITHUB_ENV -Value "JUCE_DIR=$juce" -Encoding utf8
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "sha=$sha" -Encoding utf8
+          Write-Host "JUCE at $juce, commit $sha"
+          exit 0
+
+      - name: Point the .jucer at this JUCE and set OSCI_PREMIUM
+        run: |
+          # Only changes the copy on the runner, never your repo.
+          $text = Get-Content -Raw $env:JUCER
+
+          # Module paths in the .jucer are relative to the author's machine; redirect every JUCE module path.
+          $pattern = '(<MODULEPATH\s+id="[^"]+"\s+path=")[^"]*JUCE/modules(")'
+          $n = [regex]::Matches($text, $pattern).Count
+          Write-Host "Redirecting $n JUCE module path(s) to $env:JUCE_DIR/modules"
+          $text = [regex]::Replace($text, $pattern, ('${1}' + "$env:JUCE_DIR/modules" + '${2}'))
+
+          if ($text -notmatch 'OSCI_PREMIUM=\d') {
+            Write-Warning "OSCI_PREMIUM is not defined in $env:JUCER, leaving defines alone"
+          } else {
+            $text = $text -replace 'OSCI_PREMIUM=\d', "OSCI_PREMIUM=$env:OSCI_PREMIUM"
+            Write-Host "OSCI_PREMIUM=$env:OSCI_PREMIUM"
+          }
+
+          Set-Content -Path $env:JUCER -Value $text -NoNewline -Encoding utf8
+          exit 0
+
+      - name: Cache Projucer
+        id: projucer-cache
+        uses: actions/cache@v4
+        with:
+          path: projucer-build/extras/Projucer/Projucer_artefacts/Release/Projucer.exe
+          key: projucer-${{ runner.os }}-${{ steps.juce.outputs.sha }}
+
+      - name: Build Projucer
+        if: steps.projucer-cache.outputs.cache-hit != 'true'
+        run: |
+          cmake -S $env:JUCE_DIR -B projucer-build -G "Visual Studio 17 2022" -A x64 -DJUCE_BUILD_EXTRAS=ON -DJUCE_BUILD_EXAMPLES=OFF
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure for Projucer failed" }
+          cmake --build projucer-build --config Release --target Projucer --parallel
+          if ($LASTEXITCODE -ne 0) { throw "Projucer build failed" }
+          exit 0
+
+      - name: Generate the Visual Studio 2022 project
+        run: |
+          $projucer = (Resolve-Path "projucer-build/extras/Projucer/Projucer_artefacts/Release/Projucer.exe").Path
+          $modules = (Resolve-Path "$env:JUCE_DIR/modules").Path
+
+          # Projucer.exe is a GUI-subsystem program, so PowerShell would not wait for it.
+          # Start-Process -Wait makes sure the Builds folder exists before we go on.
+          $p = Start-Process -FilePath $projucer -Wait -PassThru -NoNewWindow `
+            -ArgumentList @('--set-global-search-path', 'windows', 'defaultJuceModulePath', $modules)
+          $p = Start-Process -FilePath $projucer -Wait -PassThru -NoNewWindow `
+            -ArgumentList @('--resave', $env:JUCER)
+          if ($p.ExitCode -ne 0) { throw "Projucer --resave exited with code $($p.ExitCode)" }
+
+          $sln = Get-ChildItem Builds -Recurse -Filter *.sln -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'VisualStudio2022' } |
+            Select-Object -First 1
+          if (-not $sln) {
+            Get-ChildItem Builds -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+            throw "Projucer did not produce a VisualStudio2022 solution"
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value "SLN=$($sln.FullName)" -Encoding utf8
+          Write-Host "Solution: $($sln.FullName)"
+          exit 0
+
+      # Puts cl.exe, msbuild.exe etc. on PATH. luajit_win.bat (the project's pre-build
+      # step) needs the compiler in the environment to build LuaJIT.
+      - name: Set up the MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build
+        run: |
+          msbuild $env:SLN /m /nologo /verbosity:minimal /p:Configuration=Release /p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { throw "MSBuild failed with code $LASTEXITCODE" }
+          exit 0
+
+      - name: Collect the build output
+        run: |
+          $root = Split-Path $env:SLN
+          New-Item -ItemType Directory -Force build-output | Out-Null
+
+          Get-ChildItem $root -Recurse -File -Filter *.exe |
+            Where-Object { $_.FullName -match '\\Release\\' -and $_.FullName -match 'Standalone' } |
+            Copy-Item -Destination build-output
+
+          Get-ChildItem $root -Recurse -Directory -Filter *.vst3 |
+            Where-Object { $_.FullName -match '\\Release\\' } |
+            Copy-Item -Destination build-output -Recurse
+
+          Get-ChildItem build-output -Recurse -File -Include *.pdb, *.ilk, *.exp, *.lib | Remove-Item -Force
+
+          $files = Get-ChildItem build-output -Recurse -File
+          if (-not $files) {
+            Write-Host "Everything the build produced:"
+            Get-ChildItem $root -Recurse -File -Include *.exe, *.vst3 | Select-Object -ExpandProperty FullName
+            throw "No standalone .exe or .vst3 found, check the paths above"
+          }
+          $files | ForEach-Object { "{0}  ({1:N1} MB)" -f $_.FullName, ($_.Length / 1MB) }
+          exit 0
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: osci-render-windows-x64-${{ env.OSCI_PREMIUM == '1' && 'premium' || 'free' }}-${{ github.run_number }}
+          path: build-output
+          if-no-files-found: error

@@ -1,0 +1,60 @@
+name: Build sosci (Windows)
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      OS: win
+    steps:
+      - name: Fix up git URLs
+        shell: bash
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      # sosci doesn't use osci_scripting (LuaJIT) and pluginval is CI-only
+      - name: Fetch required submodules
+        shell: bash
+        run: |
+          PATHS=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | grep -v -E '^modules/(osci_scripting|pluginval)$')
+          git submodule update --init --recursive --depth 1 -- $PATHS
+
+      - uses: NuGet/setup-nuget@v1.0.5
+
+      - name: Build sosci
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Git Bash on the runner has no `unzip`; shim it with 7-Zip
+          mkdir -p "$HOME/bin"
+          SEVENZ="$(command -v 7z || echo '/c/Program Files/7-Zip/7z.exe')"
+          cat > "$HOME/bin/unzip" <<EOF
+          #!/bin/bash
+          args=()
+          for a in "\$@"; do [ "\$a" = "-q" ] || args+=("\$a"); done
+          "$SEVENZ" x -y -bso0 -bsp0 "\${args[@]}"
+          EOF
+          chmod +x "$HOME/bin/unzip"
+          export PATH="$HOME/bin:$PATH"
+
+          # Pin JUCE 9.0.7 (repo targets JUCE 9)
+          sed -i 's|^JUCE_TAG=.*|JUCE_TAG="9.0.7"|' ci/setup-env.sh
+
+          # JUCE 9.0.5+ made withButton() require a result code; patch the one call
+          sed -i 's|\.withButton (TRANS ("OK"))|.withButton (TRANS ("OK"), 0)|' \
+            modules/osci_audio_devices/components/osci_CustomAudioDeviceSelectorComponent.cpp
+
+          source ./ci/setup-env.sh
+          source ./ci/build.sh sosci premium
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sosci-windows
+          path: |
+            Builds/sosci/VisualStudio2022/x64/Release/Standalone Plugin/sosci.exe
+            Builds/sosci/VisualStudio2022/x64/Release/VST3/**
