@@ -9,7 +9,7 @@ The original project is open source under the GNU General Public License v3.0 (G
 Head over to the **[Releases](https://github.com/Satoo-8b-fp16/osci-render/releases)** page and download the latest Windows build.
 
 1. Open the Releases page.
-2. Download the Windows executable from the latest release.
+2. Download the `sosci-windows.zip` from the latest release.
 3. Extract the files.
 4. Run `sosci.exe`.
 
