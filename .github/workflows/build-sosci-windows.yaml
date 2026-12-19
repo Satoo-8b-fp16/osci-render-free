@@ -8,14 +8,20 @@ jobs:
     env:
       OS: win
     steps:
-      # Submodules use git@github.com: URLs; rewrite to HTTPS (all are public)
       - name: Fix up git URLs
         shell: bash
-        run: echo -e '[url "https://github.com/"]\n  insteadOf = "git@github.com:"' >> ~/.gitconfig
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
 
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: false
+
+      # sosci doesn't use osci_scripting (LuaJIT) and pluginval is CI-only
+      - name: Fetch required submodules
+        shell: bash
+        run: |
+          PATHS=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | grep -v -E '^modules/(osci_scripting|pluginval)$')
+          git submodule update --init --recursive --depth 1 -- $PATHS
 
       - uses: NuGet/setup-nuget@v1.0.5
 
