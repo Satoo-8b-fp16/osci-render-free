@@ -1,4 +1,4 @@
-# Free Windows Builds for osci-render, sosci and osci-motion / v2.9.9.3
+# Free Windows Builds for osci-render, osci-motion and sosci / v2.9.9.3
 
 **Unofficial Windows builds of [osci-render](https://github.com/jameshball/osci-render), sosci and osci-motion, compiled from the project's public source code.**
 
