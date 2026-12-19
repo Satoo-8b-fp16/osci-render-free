@@ -1,0 +1,62 @@
+name: Build osci-render premium (Windows)
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      OS: win
+    steps:
+      - name: Fix up git URLs
+        shell: bash
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      # osci-render needs osci_scripting (LuaJIT); pluginval is CI-only validation
+      - name: Fetch required submodules
+        shell: bash
+        run: |
+          PATHS=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | grep -v -E '^modules/pluginval$')
+          git submodule update --init --recursive --depth 1 -- $PATHS
+
+      - uses: NuGet/setup-nuget@v1.0.5
+
+      - name: Build osci-render (premium)
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Git Bash on the runner has no `unzip`; shim it with 7-Zip
+          mkdir -p "$HOME/bin"
+          SEVENZ="$(command -v 7z || echo '/c/Program Files/7-Zip/7z.exe')"
+          cat > "$HOME/bin/unzip" <<EOF
+          #!/bin/bash
+          args=()
+          for a in "\$@"; do [ "\$a" = "-q" ] || args+=("\$a"); done
+          "$SEVENZ" x -y -bso0 -bsp0 "\${args[@]}"
+          EOF
+          chmod +x "$HOME/bin/unzip"
+          export PATH="$HOME/bin:$PATH"
+
+          # Pin JUCE 9.0.7 (repo targets JUCE 9)
+          sed -i 's|^JUCE_TAG=.*|JUCE_TAG="9.0.7"|' ci/setup-env.sh
+
+          # JUCE 9.0.5+ made withButton() require a result code; patch the one call
+          sed -i 's|\.withButton (TRANS ("OK"))|.withButton (TRANS ("OK"), 0)|' \
+            modules/osci_audio_devices/components/osci_CustomAudioDeviceSelectorComponent.cpp
+
+          # osci-render.jucer already defines OSCI_PREMIUM=1; build.sh only flips it for "free".
+          # LuaJIT is built during the MSBuild step via luajit_win.bat.
+          source ./ci/setup-env.sh
+          source ./ci/build.sh osci-render premium
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osci-render-premium-windows
+          path: |
+            Builds/osci-render/VisualStudio2022/x64/Release/Standalone Plugin/osci-render.exe
+            Builds/osci-render/VisualStudio2022/x64/Release/VST3/**
