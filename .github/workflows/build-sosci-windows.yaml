@@ -41,7 +41,9 @@ jobs:
           EOF
           chmod +x "$HOME/bin/unzip"
           export PATH="$HOME/bin:$PATH"
-          unzip -h >/dev/null 2>&1 || true
+
+          # Pin JUCE 8: the repo code doesn't compile against JUCE 9
+          sed -i 's|^JUCE_TAG=.*|JUCE_TAG="8.0.12"|' ci/setup-env.sh
 
           source ./ci/setup-env.sh
           source ./ci/build.sh sosci premium
