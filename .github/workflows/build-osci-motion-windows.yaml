@@ -1,0 +1,99 @@
+name: Build osci-motion (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: Run the Motion unit tests before building (much slower)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build osci-motion (windows-2022)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      # ci/setup-env.sh and ci/build.sh read these.
+      OS: win
+      OUTPUT_NAME: osci-motion
+
+    steps:
+      # Some submodules in .gitmodules use git@github.com: URLs; they are public,
+      # so fetch them over https instead of needing an SSH key.
+      - name: Fix up git URLs
+        shell: bash
+        run: printf '[url "https://github.com/"]\n  insteadOf = "git@github.com:"\n' >> ~/.gitconfig
+
+      - name: Check out repository and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          token: ${{ github.token }}
+
+      - name: Extract project version
+        id: version
+        shell: bash
+        run: |
+          PROJECT_VERSION=$(python3 ci/extract_version.py osci-motion.jucer)
+          echo "version=$PROJECT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "osci-motion version: $PROJECT_VERSION"
+
+      # build.sh restores NuGet packages for the Visual Studio solution.
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@v1.0.5
+
+      - name: NuGet sources
+        run: nuget sources
+
+      - name: Run Motion unit tests
+        if: inputs.run_tests
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          source ./ci/setup-env.sh
+          source ./ci/test.sh Motion MotionLive MotionBake MotionRaster MotionVideo
+
+      # setup-env.sh downloads the Projucer and points it at JUCE's modules;
+      # build.sh builds LuaJIT, resaves osci-motion.jucer and runs MSBuild.
+      - name: Build osci-motion (Standalone)
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          source ./ci/setup-env.sh
+          source ./ci/build.sh osci-motion premium
+
+      # Optional: if this fails the raw .exe below is still uploaded.
+      - name: Compile installer (Inno Setup)
+        id: installer
+        continue-on-error: true
+        uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
+        with:
+          path: packaging/osci-motion.iss
+
+      - name: Collect build outputs
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "Builds/osci-motion/VisualStudio2022/x64/Release/Standalone Plugin/osci-motion.exe" dist/osci-motion.exe
+          # The installer also copies this DLL to C:\ProgramData\osci-render\.
+          cp "modules/osci_texture_interop/third_party/spout2/2.007.017/windows/x64/SpoutLibrary.dll" dist/SpoutLibrary.dll
+          if [[ "${{ steps.installer.outcome }}" == "success" && -f packaging/build/osci-motion.exe ]]; then
+            cp packaging/build/osci-motion.exe dist/osci-motion-setup.exe
+          else
+            echo "::warning::Installer was not built; uploading the standalone exe only."
+          fi
+          ls -l dist
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: osci-motion-windows-${{ steps.version.outputs.version }}
+          path: dist/*
+          retention-days: 14
+          if-no-files-found: error
