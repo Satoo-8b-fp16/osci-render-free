@@ -1,3 +1,5 @@
+
+
 name: Build osci-motion (Windows)
 
 on:
@@ -28,11 +30,27 @@ jobs:
         shell: bash
         run: printf '[url "https://github.com/"]\n  insteadOf = "git@github.com:"\n' >> ~/.gitconfig
 
-      - name: Check out repository and submodules
+      - name: Check out repository
         uses: actions/checkout@v4
         with:
-          submodules: recursive
           token: ${{ github.token }}
+
+      # Not done by actions/checkout: it clones submodules shallowly, and the
+      # nested LuaJIT submodule (https://luajit.org/git/luajit.git) only speaks
+      # git's "dumb" HTTP protocol, which can't be shallow-cloned. A plain,
+      # full update works (this is what upstream's checkout@v1 effectively does).
+      - name: Check out submodules
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if git submodule update --init --recursive; then
+              exit 0
+            fi
+            echo "Submodule update failed (attempt $attempt); retrying in 15s..."
+            sleep 15
+          done
+          echo "::error::Could not check out submodules"
+          exit 1
 
       - name: Extract project version
         id: version
