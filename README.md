@@ -23,11 +23,11 @@ That means you get the premium feature set, built from the same code, without bu
 
 Go to the **[Releases](https://github.com/Satoo-8b-fp16/osci-render_FREE/releases)** page and download one of the zip files from the latest release:
 
-| File                                  | What it is                                                                                    | Version  |
-| ------------------------------------- | --------------------------------------------------------------------------------------------- | -------- |
-| `osci-render-windows-x64-premium.zip` | osci-render with all premium features turned on                                               | 2.9.7.4  |
-| `sosci-windows.zip`                   | sosci, the visualizer-only app                                                                | 1.4.7.4  |
-| `osci-motion-windows.zip`             | osci-motion, a standalone app for making motion graphics and music videos for an oscilloscope | 0.1.2.12 |
+| File                                  | Version  |
+| ------------------------------------- | -------- |
+| `osci-render-windows-x64-premium.zip` | 2.9.7.4  |
+| `sosci-windows.zip`                   | 1.4.7.4  |
+| `osci-motion-windows.zip`             | 0.1.2.12 |
 
 > Based on upstream release **v2.9.9.3**.
 
