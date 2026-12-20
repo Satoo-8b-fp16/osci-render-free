@@ -11,7 +11,7 @@ on:
       juce_ref:
         description: "JUCE branch or tag, only used if the repo has no JUCE of its own"
         type: string
-        default: "9.0.4"
+        default: "9.0.7"
   push:
     branches: [main, master]
     paths-ignore:
@@ -29,10 +29,11 @@ concurrency:
 env:
   JUCER: osci-render.jucer
   OSCI_PREMIUM: ${{ inputs.osci_premium || '1' }}
-  # This code needs JUCE 9.x (Drawable is no longer a Component from 9.0.0) but predates 9.0.5,
-  # where MessageBoxOptions::withButton() gained a required result-code argument. So: 9.0.0 - 9.0.4.
+  # This code needs JUCE 9.0.5 or newer: Drawable is no longer a Component from 9.0.0, and the
+  # osci_audio_devices module calls MessageBoxOptions::withButton(text, resultCode), a signature
+  # that only exists from 9.0.5 (9.0.4 and older take the text alone). 9.0.7 matches the sosci workflow.
   # The "Find JUCE" step checks that it has every module the .jucer needs.
-  JUCE_REF: ${{ inputs.juce_ref || '9.0.4' }}
+  JUCE_REF: ${{ inputs.juce_ref || '9.0.7' }}
 
 jobs:
   build:
@@ -117,7 +118,7 @@ jobs:
             -not (Test-Path "modules/$_") -and -not (Test-Path "$juce/modules/$_")
           }
           if ($missing) {
-            throw "JUCE in '$juce' is missing: $($missing -join ', '). Run again with a different juce_ref (this code needs a 9.0.x tag below 9.0.5)."
+            throw "JUCE in '$juce' is missing: $($missing -join ', '). Run again with a different juce_ref (this code needs JUCE 9.0.5 or newer, e.g. 9.0.7)."
           }
 
           $sha = (git -C $juce rev-parse HEAD).Trim()
