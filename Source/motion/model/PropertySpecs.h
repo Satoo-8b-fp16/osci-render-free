@@ -74,7 +74,7 @@ inline constexpr auto objectPropertySpecs = std::to_array<PropertySpec>({
     {"noise", "Noise", "Noise", "", 0, 100, 0, 1, 0, "%"},
     {"slices", "Slices", "Slices", "", 0, 100, 0, 1, 0, "%"},
     {"rings", "Rings", "Rings", "", 0, 100, 0, 1, 0, "%"},
-    {"fillDetail", "Fill detail", "Fill detail", "", 2, 64, 8, 1, 0, ""},
+    {"fillDetail", "Fill detail", "Fill detail", "", 2, 1024, 8, 1, 0, ""},
     {"noisePhase", "Noise phase", "Noise phase", "", -unbounded, unbounded, 0, 1, 0, "°"},
     {"noiseFlow", "Noise flow", "Noise flow", "", -10, 10, 0, .01, 2, "/s"},
 });
