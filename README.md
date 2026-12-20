@@ -15,13 +15,13 @@
 
 osci-render is an open source project under the GPL-3.0 license. In the source code, the premium features are switched on by a build setting (`OSCI_PREMIUM=1`). The paid releases are prebuilt and packaged by the original author. This repository compiles the same source code with the premium setting on, using GitHub Actions, and shares the result for free under the same GPL-3.0 license.
 
-That means you get the premium feature set, built from the same code, without buying the packaged download. You can read the build steps in [`.github/workflows`](https://github.com/Satoo-8b-fp16/osci-render_FREE/blob/develop/.github/workflows) and see exactly how each file is made.
+That means you get the premium feature set, built from the same code, without buying the packaged download. You can read the build steps in [`.github/workflows`](https://github.com/Satoo-8b-fp16/osci-render-free/blob/develop/.github/workflows) and see exactly how each file is made.
 
 
 
 ## Download
 
-Go to the **[Releases](https://github.com/Satoo-8b-fp16/osci-render_FREE/releases)** page and download one of the zip files from the latest release:
+Go to the **[Releases](https://github.com/Satoo-8b-fp16/osci-render-free/releases)** page and download one of the zip files from the latest release:
 
 | File                                  | Version  |
 | ------------------------------------- | -------- |
