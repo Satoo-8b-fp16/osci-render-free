@@ -9,6 +9,47 @@
 #include "../../audio/modulation/ModulationTypes.h"
 #endif
 
+namespace {
+
+// In sosci, Image Scale keeps its slider track but accepts any typed value.
+bool acceptsAnyTypedValue(const osci::EffectParameter* parameter) {
+#if SOSCI
+    return parameter->paramID == "xScale" || parameter->paramID == "yScale";
+#else
+    juce::ignoreUnused(parameter);
+    return false;
+#endif
+}
+
+void updateSliderRange(juce::Slider& slider, osci::EffectParameter* parameter) {
+    if (!acceptsAnyTypedValue(parameter)) {
+        slider.setRange(parameter->min, parameter->max, parameter->step);
+        return;
+    }
+
+    const double start = parameter->defaultMin.load();
+    const double end = parameter->defaultMax.load();
+    // Large enough to be unlimited in practice, while staying finite.
+    juce::NormalisableRange<double> range(-1000000.0, 1000000.0,
+        [start, end](double, double, double proportion) { return start + proportion * (end - start); },
+        [start, end](double, double, double value) { return juce::jlimit(0.0, 1.0, (value - start) / (end - start)); },
+        [](double lower, double upper, double value) { return juce::jlimit(lower, upper, value); });
+    range.interval = parameter->step.load();
+    slider.setNormalisableRange(range);
+}
+
+void setParameterValue(osci::Effect& effect, int index, float value) {
+    osci::EffectParameter* parameter = effect.parameters[index];
+    if (acceptsAnyTypedValue(parameter)) {
+        // Parameters clamp to their own range, so widen it to fit the typed value.
+        parameter->min = juce::jmin(parameter->min.load(), value);
+        parameter->max = juce::jmax(parameter->max.load(), value);
+    }
+    effect.setValue(index, value);
+}
+
+} // namespace
+
 EffectComponent::EffectComponent(osci::Effect& effect, int index) : effect(effect), index(index) {
     addAndMakeVisible(slider);
     addChildComponent(lfoSlider);
@@ -38,7 +79,7 @@ EffectComponent::EffectComponent(osci::Effect& effect, int index) : effect(effec
                 if (newState) {
                     if (undoGroupingFlag) *undoGroupingFlag = true;
                     for (int i = 1; i < this->effect.parameters.size(); i++) {
-                        this->effect.setValue(i, this->effect.parameters[0]->getValueUnnormalised());
+                        setParameterValue(this->effect, i, this->effect.parameters[0]->getValueUnnormalised());
                     }
                     if (undoGroupingFlag) *undoGroupingFlag = false;
                 }
@@ -116,20 +157,20 @@ void EffectComponent::setupComponent() {
         showContextMenu(screenPosition);
     };
 
-    slider.setRange(parameter->min, parameter->max, parameter->step);
+    updateSliderRange(slider, parameter);
     setSliderValueIfChanged(parameter, slider);
     slider.setDoubleClickReturnValue(true, parameter->defaultValue);
 
     // Set the new slider value change handler
     slider.onValueChange = [this] {
         // Update the effect parameter with this slider's value
-        effect.setValue(index, slider.getValue());
+        setParameterValue(effect, index, slider.getValue());
 
         if (effect.linked != nullptr && effect.linked->getBoolValue()) {
             if (undoGroupingFlag) *undoGroupingFlag = true;
             for (int i = 0; i < effect.parameters.size(); i++) {
                 if (i != index) {
-                    effect.setValue(i, slider.getValue());
+                    setParameterValue(effect, i, slider.getValue());
                 }
             }
             if (undoGroupingFlag) *undoGroupingFlag = false;
@@ -525,10 +566,7 @@ void EffectComponent::showContextMenu(juce::Point<int> screenPos) {
             auto* p = safeThis->effect.parameters[safeThis->index];
             auto settings = std::make_unique<ParameterSettingsComponent>(p, [safeThis]() {
                 if (safeThis != nullptr)
-                    safeThis->slider.setRange(
-                        safeThis->effect.parameters[safeThis->index]->min,
-                        safeThis->effect.parameters[safeThis->index]->max,
-                        safeThis->effect.parameters[safeThis->index]->step);
+                    updateSliderRange(safeThis->slider, safeThis->effect.parameters[safeThis->index]);
             });
             settings->setSize(settings->getDesiredWidth(), settings->getDesiredHeight());
             osci::launchCallOut(std::move(settings), safeThis->label, safeThis->label.getLocalBounds());
